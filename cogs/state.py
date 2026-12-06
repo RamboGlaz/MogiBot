@@ -1,0 +1,134 @@
+import discord
+from discord.ext import commands
+from discord import app_commands
+from MogiBot import MogiBot
+from MogiQueue import MogiQueue
+from ChannelSettings import ChannelSettings
+from utils import has_channel_config, has_queue
+from datetime import datetime
+
+
+class Submit(commands.Cog):
+    def __init__(self, bot: MogiBot):
+        self.bot = bot
+
+    @app_commands.command(description="Start a Mogi queue")
+    @has_channel_config()
+    async def start(self, interaction: discord.Interaction):
+        queue: MogiQueue | None = self.bot.get_mogi_queue(interaction)
+        if queue is not None and (queue.has_started or queue.has_filled):
+            await interaction.response.send_message("A Mogi queue has already started in this channel.", ephemeral=True)
+            return
+        else:
+            channel_settings: ChannelSettings = self.bot.get_channel_settings(interaction.guild.id, interaction.channel.id)
+            if not channel_settings.is_allowed_to_start(interaction.user):
+                await interaction.response.send_message("You do not have permission to start a Mogi queue.", ephemeral=True)
+                return
+
+            queue = MogiQueue(interaction.guild.id, interaction.channel.id)
+            queue.has_started = True
+            queue.start_time = datetime.now()
+            self.bot.mogi_queues[interaction.channel.id] = queue
+            await interaction.response.send_message(f"{interaction.user.display_name} has started a mogi -- type `/c`, `/d` or `/l` to join! (**{queue.format_expected_room_size(channel_settings)}**)")
+
+    @app_commands.command(description="End a Mogi queue")
+    @has_channel_config()
+    @has_queue()
+    async def end(self, interaction: discord.Interaction):
+        queue: MogiQueue = self.bot.get_mogi_queue(interaction)
+        channel_settings: ChannelSettings = self.bot.get_channel_settings(interaction.guild.id, interaction.channel.id)
+
+        if not queue.has_started:
+            await interaction.response.send_message("The Mogi queue has not started yet.", ephemeral=True)
+            return
+
+        can_end = False
+        if channel_settings.is_allowed_to_end(interaction.user):
+            can_end = True
+        else:
+            # Check time since last filled
+            is_inside_lu = any(player.discord_id == interaction.user.id for player in queue.players)
+            if queue.has_filled:
+                minutes_since_filled = (datetime.now() - queue.fill_time).total_seconds() / 60
+                if is_inside_lu and minutes_since_filled >= channel_settings.configuration["timer"]["minimum_inside_lu_end_delay"]:
+                    can_end = True
+                elif not is_inside_lu and minutes_since_filled >= channel_settings.configuration["timer"]["minimum_outside_lu_end_delay"]:
+                    can_end = True
+
+        if can_end:
+            queue = MogiQueue(interaction.guild.id, interaction.channel.id)
+            self.bot.mogi_queues[interaction.channel.id] = queue
+            await interaction.response.send_message(f"{interaction.user.display_name} has ended the mogi")
+        else:
+            await interaction.response.send_message("You do not have permission to end the Mogi queue.", ephemeral=True)
+
+    @app_commands.command(description="Ping @here to fill the next Mogi queue")
+    @has_channel_config()
+    @has_queue()
+    async def ping(self, interaction: discord.Interaction):
+        channel_settings: ChannelSettings = self.bot.get_channel_settings(interaction.guild.id, interaction.channel.id)
+        if not channel_settings.is_at_least_moderator(interaction.user):
+            await interaction.response.send_message("You do not have permission to ping @here.", ephemeral=True)
+            return
+
+        queue: MogiQueue = self.bot.get_mogi_queue(interaction)
+        if not queue.has_started:
+            await interaction.response.send_message("The Mogi queue has not started yet.", ephemeral=True)
+            return
+
+        last_time_pinged_minutes = (datetime.now() - queue.last_ping_time).total_seconds() / 60 if queue.last_ping_time else None
+        if last_time_pinged_minutes is not None and last_time_pinged_minutes < 3:
+            await interaction.response.send_message(f"You can only ping @here once every 5 minutes. Please wait {3 - last_time_pinged_minutes:.0f} more minutes.", ephemeral=True)
+            return
+
+        queue.last_ping_time = datetime.now()
+        await interaction.response.defer(ephemeral=True)
+        await interaction.channel.send(channel_settings.get_ping_text(queue))
+        await interaction.delete_original_response()
+
+    @app_commands.command(description="End/Start/Next Mogi queue")
+    @has_channel_config()
+    @has_queue()
+    async def esn(self, interaction: discord.Interaction):
+        queue: MogiQueue = self.bot.get_mogi_queue(interaction)
+        channel_settings: ChannelSettings = self.bot.get_channel_settings(interaction.guild.id, interaction.channel.id)
+
+        if not queue.has_started:
+            await interaction.response.send_message("The Mogi queue has not started yet.", ephemeral=True)
+            return
+
+        can_end = channel_settings.is_allowed_to_end(interaction.user)
+        if not can_end and queue.has_filled:
+            is_inside_lu = any(player.discord_id == interaction.user.id for player in queue.players)
+            minutes_since_filled = (datetime.now() - queue.fill_time).total_seconds() / 60
+            timer = channel_settings.configuration["timer"]
+            delay_key = "minimum_inside_lu_end_delay" if is_inside_lu else "minimum_outside_lu_end_delay"
+            can_end = minutes_since_filled >= timer[delay_key]
+
+        if not can_end:
+            await interaction.response.send_message("You do not have permission to end the Mogi queue.", ephemeral=True)
+            return
+
+        if not channel_settings.is_allowed_to_start(interaction.user):
+            await interaction.response.send_message("You do not have permission to start a Mogi queue.", ephemeral=True)
+            return
+
+        if not channel_settings.is_at_least_moderator(interaction.user):
+            await interaction.response.send_message("You do not have permission to ping @here.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+
+        new_queue = MogiQueue(interaction.guild.id, interaction.channel.id)
+        new_queue.has_started = True
+        new_queue.start_time = datetime.now()
+        new_queue.last_ping_time = datetime.now()
+        self.bot.mogi_queues[interaction.channel.id] = new_queue
+
+        await interaction.channel.send(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/d` or `/l` to join! (**{new_queue.format_expected_room_size(channel_settings)}**)")
+        await interaction.channel.send(channel_settings.get_ping_text(new_queue))
+        await interaction.delete_original_response()
+
+
+async def setup(bot: MogiBot):
+    await bot.add_cog(Submit(bot))
