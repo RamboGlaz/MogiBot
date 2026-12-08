@@ -48,6 +48,7 @@ class ChannelSettings:
                 "moderator_can_end": True,
                 "everyone_can_end": False,
                 "anonymous_voting": False,
+                "voting1_randomize_teams_from_format": True,
             },
             "timer": {
                 "inactive_message": 25,
@@ -56,7 +57,12 @@ class ChannelSettings:
                 "minimum_outside_lu_end_delay": 60,
                 "voting": 2
             },
-            "rating_name": "MMR"
+            "rating_name": "MMR",
+            "voting": {
+                "voting1": ["FFA", "2v2", "3v3", "4v4", "6v6"],
+                "voting2": [],
+                "voting3": [],
+            }
         }
 
         self.load_settings()
@@ -76,6 +82,11 @@ class ChannelSettings:
         os.makedirs(os.path.dirname(settings_file), exist_ok=True)
         with open(settings_file, "w") as f:
             json.dump(self.configuration, f, indent=4)
+
+    def delete_settings(self):
+        settings_file = f"data/{self.guild_id}/{self.channel_id}.json"
+        if os.path.exists(settings_file):
+            os.remove(settings_file)
 
     def is_administrator(self, user: discord.User | discord.Member) -> bool:
         admin_roles = self.configuration["role"]["administrator"]

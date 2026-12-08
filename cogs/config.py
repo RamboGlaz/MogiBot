@@ -1,10 +1,12 @@
 import discord
+import copy
+from typing import Literal
 from dataclasses import dataclass
 from collections.abc import Callable
 from discord import app_commands
 from MogiBot import MogiBot
 from ChannelSettings import ChannelSettings
-from utils import has_admin_config_role, has_config, has_channel_config, split_discord_message
+from utils import has_admin_config_role, has_config, has_channel_config, split_discord_message, deep_merge
 from textwrap import TextWrapper
 
 
@@ -131,6 +133,7 @@ SECTIONS: list[Section] = [
             "moderator_can_end": Setting("Moderators can end a mogi"),
             "everyone_can_end": Setting("Anyone can end a mogi"),
             "anonymous_voting": Setting("Hide who voted for what during voting"),
+            "voting1_randomize_teams_from_format": Setting("Randomize teams for voting1 based on the selected format"),
         },
     ),
     Section(
@@ -329,6 +332,7 @@ def create_section_command_group(section: Section) -> app_commands.Group:
         description=section.description,
         guild_only=True,
     )
+
     key_ac = {"key": key_autocomplete(section)}
     key_help = "Which setting to change"
 
@@ -352,6 +356,77 @@ def create_section_command_group(section: Section) -> app_commands.Group:
     return group
 
 
+def create_voting_command_group() -> app_commands.Group:
+    group = app_commands.Group(
+        name="voting",
+        description="Polls shown when a queue has filled",
+        guild_only=True,
+    )
+
+    add_completed_command_to_group(group, "view", "View the voting options", voting_view)
+    add_completed_command_to_group(group, "set", "Set the options of a poll", voting_set,
+                                   describe={"key": "Which poll to change",
+                                             "value": "Comma-separated options, e.g. FFA, 2v2, 3v3 (or none to disable)"})
+    add_completed_command_to_group(group, "preset", "Use a preset for a poll", voting_preset,
+                                   describe={"key": "Which poll to change", "preset": "The preset to use"},
+                                   autocomplete={"preset": voting_preset_autocomplete})
+    return group
+
+
+VOTING_PRESETS: dict[str, list[str]] = {
+    "Mogi Formats": ["FFA", "2v2", "3v3", "4v4", "6v6"],
+    "RT/CT Lounge Formats": ["FFA", "2v2", "3v3", "4v4"],
+    "RT 32T Track Order": ["Normal", "Normal (Reverse)", "Vanilla", "Vanilla (Reverse)", "Random Order", "Random Cups"],
+    "FFA": ["FFA"],
+}
+
+
+def get_voting_section(settings: ChannelSettings) -> dict:
+    return settings.configuration["voting"]
+
+
+async def voting_view(interaction: discord.Interaction):
+    settings = interaction.client.get_channel_settings(interaction.guild.id, interaction.channel.id)
+    voting = get_voting_section(settings)
+    lines = [f"`voting.{key}`: {', '.join(voting[key]) or 'disabled'}" for key in ("voting1", "voting2", "voting3")]
+    await interaction.response.send_message("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
+
+
+async def voting_set(interaction: discord.Interaction, key: Literal["voting1", "voting2", "voting3"], value: str):
+    settings = interaction.client.get_channel_settings(interaction.guild.id, interaction.channel.id)
+    voting = get_voting_section(settings)
+
+    if value.strip().lower() == "none":
+        options = []
+    else:
+        options = [option.strip() for option in value.split(",")]
+        if not 2 <= len(options) <= 25 or any(len(o) > 100 for o in options):
+            await interaction.response.send_message("Give 2 to 25 options (max 100 characters each) separated by commas, or `none` to disable the poll.", ephemeral=True)
+            return
+
+    old = voting[key]
+    voting[key] = options
+    settings.save_settings()
+    await interaction.response.send_message(f"Channel configuration was changed: `voting.{key}` {', '.join(old) or 'disabled'} -> {', '.join(options) or 'disabled'}")
+
+
+async def voting_preset(interaction: discord.Interaction, key: Literal["voting1", "voting2", "voting3"], preset: str):
+    if preset not in VOTING_PRESETS:
+        await interaction.response.send_message("Please pick a preset from the suggestions.", ephemeral=True)
+        return
+
+    settings = interaction.client.get_channel_settings(interaction.guild.id, interaction.channel.id)
+    voting = get_voting_section(settings)
+    old = voting[key]
+    voting[key] = list(VOTING_PRESETS[preset])
+    settings.save_settings()
+    await interaction.response.send_message(f"Channel configuration was changed: `voting.{key}` {', '.join(old) or 'disabled'} -> {', '.join(voting[key])} (preset **{preset}**)")
+
+
+async def voting_preset_autocomplete(interaction: discord.Interaction, current: str):
+    return [app_commands.Choice(name=f"{name} - {', '.join(options)}"[:100], value=name) for name, options in VOTING_PRESETS.items() if current.lower() in name.lower()]
+
+
 async def generate(interaction: discord.Interaction):
     bot: MogiBot = interaction.client
     if bot.get_channel_settings(interaction.guild.id, interaction.channel.id):
@@ -363,8 +438,10 @@ async def generate(interaction: discord.Interaction):
 
     guild_settings = bot.get_guild_settings(interaction.guild.id)
     channel_settings = ChannelSettings(interaction.guild.id, interaction.channel.id)
-    channel_settings.configuration = guild_settings.configuration.copy()
+    channel_settings.configuration = deep_merge(channel_settings.configuration, copy.deepcopy(guild_settings.configuration))
+
     bot.channel_settings[interaction.guild.id].append(channel_settings)
+    channel_settings.save_settings()
 
     await interaction.response.send_message("A new configuration has been generated for this channel.")
 
@@ -382,8 +459,45 @@ async def view(interaction: discord.Interaction):
 
         msg += "\n"
 
+    # Show vote options
+    voting = get_voting_section(settings)
+    msg += "**voting**: Polls shown when a queue has filled - `/config voting`\n"
+    for key in ("voting1", "voting2", "voting3"):
+        msg += f"- `voting.{key}`: {', '.join(voting[key]) or 'disabled'}\n"
+
     for chunk in split_discord_message(msg):
         await interaction.followup.send(chunk, allowed_mentions=discord.AllowedMentions.none())
+
+
+async def import_from(interaction: discord.Interaction, source_channel: discord.TextChannel):
+    bot: MogiBot = interaction.client
+    source_settings: ChannelSettings = bot.get_channel_settings(interaction.guild.id, source_channel.id)
+    if source_settings is None:
+        await interaction.response.send_message(f"The channel {source_channel.mention} does not have a configuration to import from.", ephemeral=True)
+        return
+
+    target_settings: ChannelSettings = ChannelSettings(interaction.guild.id, interaction.channel.id)
+    target_settings.configuration = copy.deepcopy(source_settings.configuration)
+    target_settings.configuration["guild_id"] = interaction.guild.id
+    target_settings.configuration["channel_id"] = interaction.channel.id
+    target_settings.save_settings()
+
+    bot.channel_settings[interaction.guild.id].append(target_settings)
+
+    await interaction.response.send_message(f"Configuration imported from {source_channel.mention} into this channel.", allowed_mentions=discord.AllowedMentions.none())
+
+
+async def delete(interaction: discord.Interaction):
+    bot: MogiBot = interaction.client
+    settings: ChannelSettings = bot.get_channel_settings(interaction.guild.id, interaction.channel.id)
+    if settings is None:
+        await interaction.response.send_message("This channel does not have a configuration to delete.", ephemeral=True)
+        return
+
+    bot.channel_settings[interaction.guild.id].remove(settings)
+    settings.delete_settings()
+
+    await interaction.response.send_message("Channel configuration deleted.", allowed_mentions=discord.AllowedMentions.none())
 
 
 async def help(interaction: discord.Interaction):
@@ -413,9 +527,14 @@ def build_config_group() -> app_commands.Group:
         config.add_command(create_section_command_group(section))
 
     add_completed_command_to_group(config, "generate", "Generate a new configuration for this channel", generate, needs_channel_config=False)
+    add_completed_command_to_group(config, "import_from", "Import a configuration from another channel", import_from, needs_channel_config=False)
+    add_completed_command_to_group(config, "delete", "Delete the configuration for this channel", delete)
     add_completed_command_to_group(config, "view", "View the current configuration for this channel", view)
 
     add_completed_command_to_group(config, "help", "View help for the /config command", help)
+
+    config.add_command(create_voting_command_group())
+
     return config
 
 

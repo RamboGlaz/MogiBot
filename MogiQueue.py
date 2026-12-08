@@ -5,7 +5,7 @@ from utils import pluralize
 import asyncio
 
 
-@dataclass(frozen=True)
+@dataclass
 class MogiPlayer:
     id: int
     discord_id: int
@@ -14,6 +14,8 @@ class MogiPlayer:
     last_active_time: datetime
     rating: int | None = None
     is_bagger: bool = False
+    is_host: bool = False
+    is_sub: bool = False
 
 
 class MogiQueue:
