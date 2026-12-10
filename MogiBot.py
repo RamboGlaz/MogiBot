@@ -45,7 +45,15 @@ class MogiBot(commands.Bot):
         elif isinstance(error, app_commands.NoPrivateMessage):
             msg = "This command can only be used inside of a server."
         elif isinstance(error, app_commands.CommandOnCooldown):
-            msg = f"Slow down, try again in {error.retry_after:.1f}s."
+            num_seconds = error.retry_after
+            if num_seconds < 60:
+                msg = f"This command is on cooldown, try again in {num_seconds:.1f}s."
+            elif num_seconds < 3600:
+                minutes = num_seconds / 60
+                msg = f"This command is on cooldown, try again in {minutes:.1f}m."
+            else:
+                hours = num_seconds / 3600
+                msg = f"This command is on cooldown, try again in {hours:.1f}h."
         elif isinstance(error, app_commands.MissingPermissions):
             msg = "You don't have permission to use this."
         elif isinstance(error, app_commands.CheckFailure):
@@ -77,9 +85,19 @@ class MogiBot(commands.Bot):
             if os.path.isdir(f"data/{guild_id}"):
                 self.channel_settings[int(guild_id)] = []
                 for filename in os.listdir(f"data/{guild_id}"):
-                    if filename.endswith(".json") and filename != "guild_settings.json":
+                    if filename.endswith(".json") and filename != "guild_settings.json" and not filename.endswith("_mogi.json"):
                         channel_id = int(filename[:-5])  # Remove .json
                         self.channel_settings[int(guild_id)].append(ChannelSettings(int(guild_id), channel_id))
+                    elif filename.endswith("_mogi.json"):
+                        channel_id = int(filename[:-10])  # Remove _mogi.json
+                        queue = MogiQueue(int(guild_id), channel_id)
+                        self.mogi_queues[channel_id] = queue
+                        try:
+                            self.mogi_queues[channel_id].load_from_file()
+                        except:
+                            log.exception(f"Failed to load MogiQueue from file for channel {channel_id} in guild {guild_id}, it will be deleted.")
+                            del self.mogi_queues[channel_id]
+                            queue.delete_file()
 
         # Load all cogs from the cogs directory
         for filename in os.listdir("./cogs"):

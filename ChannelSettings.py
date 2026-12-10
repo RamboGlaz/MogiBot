@@ -48,7 +48,7 @@ class ChannelSettings:
                 "moderator_can_end": True,
                 "everyone_can_end": False,
                 "anonymous_voting": False,
-                "voting1_randomize_teams_from_format": True,
+                "voting1_decides_format": True,
             },
             "timer": {
                 "inactive_message": 25,
@@ -62,6 +62,9 @@ class ChannelSettings:
                 "voting1": ["FFA", "2v2", "3v3", "4v4", "6v6"],
                 "voting2": [],
                 "voting3": [],
+                "voting1_title": "Format",
+                "voting2_title": "Voting 2",
+                "voting3_title": "Voting 3",
             }
         }
 
@@ -115,9 +118,3 @@ class ChannelSettings:
             return True
 
         return False
-
-    def get_ping_text(self, queue) -> str:
-        msg = "@here"
-        if self.configuration["role"]["pingable"]:
-            msg += " " + " ".join(f"<@&{role_id}>" for role_id in self.configuration["role"]["pingable"])
-        return msg + f" +{self.configuration["num"]["player"] - len(queue.players)}"

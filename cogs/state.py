@@ -28,6 +28,9 @@ class Submit(commands.Cog):
             queue = MogiQueue(interaction.guild.id, interaction.channel.id)
             queue.has_started = True
             queue.start_time = datetime.now()
+
+            queue.save_to_file()
+
             self.bot.mogi_queues[interaction.channel.id] = queue
             await interaction.response.send_message(f"{interaction.user.display_name} has started a mogi -- type `/c`, `/d` or `/l` to join! (**{queue.format_expected_room_size(channel_settings)}**)")
 
@@ -58,6 +61,7 @@ class Submit(commands.Cog):
         if can_end:
             queue = MogiQueue(interaction.guild.id, interaction.channel.id)
             self.bot.mogi_queues[interaction.channel.id] = queue
+            queue.save_to_file()
             await interaction.response.send_message(f"{interaction.user.display_name} has ended the mogi")
         else:
             await interaction.response.send_message("You do not have permission to end the Mogi queue.", ephemeral=True)
@@ -82,8 +86,10 @@ class Submit(commands.Cog):
             return
 
         queue.last_ping_time = datetime.now()
+        queue.save_to_file()
+
         await interaction.response.defer(ephemeral=True)
-        await interaction.channel.send(channel_settings.get_ping_text(queue))
+        await interaction.channel.send(queue.get_ping_text(channel_settings))
         await interaction.delete_original_response()
 
     @app_commands.command(description="End/Start/Next Mogi queue")
@@ -117,17 +123,16 @@ class Submit(commands.Cog):
             await interaction.response.send_message("You do not have permission to ping @here.", ephemeral=True)
             return
 
-        await interaction.response.defer(ephemeral=True)
-
         new_queue = MogiQueue(interaction.guild.id, interaction.channel.id)
         new_queue.has_started = True
         new_queue.start_time = datetime.now()
         new_queue.last_ping_time = datetime.now()
         self.bot.mogi_queues[interaction.channel.id] = new_queue
 
-        await interaction.channel.send(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/d` or `/l` to join! (**{new_queue.format_expected_room_size(channel_settings)}**)")
-        await interaction.channel.send(channel_settings.get_ping_text(new_queue))
-        await interaction.delete_original_response()
+        new_queue.save_to_file()
+
+        await interaction.response.send_message(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/d` or `/l` to join! (**{new_queue.format_expected_room_size(channel_settings)}**)")
+        await interaction.followup.send(new_queue.get_ping_text(channel_settings))
 
 
 async def setup(bot: MogiBot):

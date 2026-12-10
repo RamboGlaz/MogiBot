@@ -44,7 +44,7 @@ class GuildSettings:
                 "moderator_can_end": True,
                 "everyone_can_end": False,
                 "anonymous_voting": False,
-                "voting1_randomize_teams_from_format": True,
+                "voting1_decides_format": True,
             },
             "channel": {
                 "mogilist": 0,

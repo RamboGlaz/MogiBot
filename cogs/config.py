@@ -1,3 +1,6 @@
+from tokenize import group
+
+from aiohttp.web_routedef import options
 import discord
 import copy
 from typing import Literal
@@ -133,7 +136,7 @@ SECTIONS: list[Section] = [
             "moderator_can_end": Setting("Moderators can end a mogi"),
             "everyone_can_end": Setting("Anyone can end a mogi"),
             "anonymous_voting": Setting("Hide who voted for what during voting"),
-            "voting1_randomize_teams_from_format": Setting("Randomize teams for voting1 based on the selected format"),
+            "voting1_decides_format": Setting("Results from voting decides the match format"),
         },
     ),
     Section(
@@ -367,17 +370,31 @@ def create_voting_command_group() -> app_commands.Group:
     add_completed_command_to_group(group, "set", "Set the options of a poll", voting_set,
                                    describe={"key": "Which poll to change",
                                              "value": "Comma-separated options, e.g. FFA, 2v2, 3v3 (or none to disable)"})
+    add_completed_command_to_group(group, "title", "Set the title of a poll", voting_title,
+                                   describe={"key": "Which poll to change", "value": "The new title"})
     add_completed_command_to_group(group, "preset", "Use a preset for a poll", voting_preset,
                                    describe={"key": "Which poll to change", "preset": "The preset to use"},
                                    autocomplete={"preset": voting_preset_autocomplete})
     return group
 
 
-VOTING_PRESETS: dict[str, list[str]] = {
-    "Mogi Formats": ["FFA", "2v2", "3v3", "4v4", "6v6"],
-    "RT/CT Lounge Formats": ["FFA", "2v2", "3v3", "4v4"],
-    "RT 32T Track Order": ["Normal", "Normal (Reverse)", "Vanilla", "Vanilla (Reverse)", "Random Order", "Random Cups"],
-    "FFA": ["FFA"],
+VOTING_PRESETS: dict[str, dict] = {
+    "Mogi Formats": {
+        "title": "Format",
+        "options": ["FFA", "2v2", "3v3", "4v4", "6v6"]
+    },
+    "RT/CT Lounge Formats": {
+        "title": "Format",
+        "options": ["FFA", "2v2", "3v3", "4v4"]
+    },
+    "RT 32T Track Order": {
+        "title": "Track order",
+        "options": ["Normal", "Normal (Reverse)", "Vanilla", "Vanilla (Reverse)", "Random Order", "Random Cups"]
+    },
+    "FFA": {
+        "title": "Format",
+        "options": ["FFA"]
+    },
 }
 
 
@@ -388,7 +405,7 @@ def get_voting_section(settings: ChannelSettings) -> dict:
 async def voting_view(interaction: discord.Interaction):
     settings = interaction.client.get_channel_settings(interaction.guild.id, interaction.channel.id)
     voting = get_voting_section(settings)
-    lines = [f"`voting.{key}`: {', '.join(voting[key]) or 'disabled'}" for key in ("voting1", "voting2", "voting3")]
+    lines = [f"`voting.{key}`: **{voting[f'{key}_title']}** - {', '.join(voting[key]) or 'disabled'}" for key in ("voting1", "voting2", "voting3")]
     await interaction.response.send_message("\n".join(lines), allowed_mentions=discord.AllowedMentions.none())
 
 
@@ -400,7 +417,11 @@ async def voting_set(interaction: discord.Interaction, key: Literal["voting1", "
         options = []
     else:
         options = [option.strip() for option in value.split(",")]
-        if not 2 <= len(options) <= 25 or any(len(o) > 100 for o in options):
+        if any(not option for option in options):
+            await interaction.response.send_message("Options can't be empty (check for a double or trailing comma).", ephemeral=True)
+            return
+
+        if not 2 <= len(options) <= 25 or any(len(option) > 100 for option in options):
             await interaction.response.send_message("Give 2 to 25 options (max 100 characters each) separated by commas, or `none` to disable the poll.", ephemeral=True)
             return
 
@@ -410,6 +431,17 @@ async def voting_set(interaction: discord.Interaction, key: Literal["voting1", "
     await interaction.response.send_message(f"Channel configuration was changed: `voting.{key}` {', '.join(old) or 'disabled'} -> {', '.join(options) or 'disabled'}")
 
 
+async def voting_title(interaction: discord.Interaction, key: Literal["voting1", "voting2", "voting3"], value: app_commands.Range[str, 1, 100]):
+    settings = interaction.client.get_channel_settings(interaction.guild.id, interaction.channel.id)
+    voting = get_voting_section(settings)
+
+    title_key = f"{key}_title"
+    old = voting[title_key]
+    voting[title_key] = value.strip()
+    settings.save_settings()
+    await interaction.response.send_message(f"Channel configuration was changed: `voting.{title_key}` {old} -> {voting[title_key]}")
+
+
 async def voting_preset(interaction: discord.Interaction, key: Literal["voting1", "voting2", "voting3"], preset: str):
     if preset not in VOTING_PRESETS:
         await interaction.response.send_message("Please pick a preset from the suggestions.", ephemeral=True)
@@ -417,14 +449,20 @@ async def voting_preset(interaction: discord.Interaction, key: Literal["voting1"
 
     settings = interaction.client.get_channel_settings(interaction.guild.id, interaction.channel.id)
     voting = get_voting_section(settings)
+    preset_data = VOTING_PRESETS[preset]
     old = voting[key]
-    voting[key] = list(VOTING_PRESETS[preset])
+    voting[key] = list(preset_data["options"])
+    voting[f"{key}_title"] = preset_data["title"]
     settings.save_settings()
-    await interaction.response.send_message(f"Channel configuration was changed: `voting.{key}` {', '.join(old) or 'disabled'} -> {', '.join(voting[key])} (preset **{preset}**)")
+    await interaction.response.send_message(f"Channel configuration was changed: `voting.{key}` {', '.join(old) or 'disabled'} -> {', '.join(voting[key])} (preset **{preset}**, title **{preset_data['title']}**)")
 
 
 async def voting_preset_autocomplete(interaction: discord.Interaction, current: str):
-    return [app_commands.Choice(name=f"{name} - {', '.join(options)}"[:100], value=name) for name, options in VOTING_PRESETS.items() if current.lower() in name.lower()]
+    return [
+        app_commands.Choice(
+            name=f"{name} ({data['title']}) - {', '.join(data['options'])}"[:100],
+            value=name
+        ) for name, data in VOTING_PRESETS.items() if current.lower() in name.lower()]
 
 
 async def generate(interaction: discord.Interaction):
@@ -463,7 +501,7 @@ async def view(interaction: discord.Interaction):
     voting = get_voting_section(settings)
     msg += "**voting**: Polls shown when a queue has filled - `/config voting`\n"
     for key in ("voting1", "voting2", "voting3"):
-        msg += f"- `voting.{key}`: {', '.join(voting[key]) or 'disabled'}\n"
+        msg += f"- `voting.{key}`: **{voting[f'{key}_title']}** - {', '.join(voting[key]) or 'disabled'}\n"
 
     for chunk in split_discord_message(msg):
         await interaction.followup.send(chunk, allowed_mentions=discord.AllowedMentions.none())
