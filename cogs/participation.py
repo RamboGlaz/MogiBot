@@ -250,6 +250,7 @@ class Participation(commands.Cog):
         else:
             queue.teams = [[player] for player in main_lu]
 
+        queue.sort_teams_by_average_rating()
         queue.save_to_file()
 
         if len(polls) > 0:

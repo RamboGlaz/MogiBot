@@ -57,7 +57,7 @@ class MogiBot(commands.Bot):
             return None
         return await fetcher.get_mmr(player_name)
 
-    async def process_mogilist_channel(self, settings: GuildSettings, message: discord.Message | None, channel: discord.TextChannel, show_lineup: bool = False):
+    async def get_ml_mllu_text(self, settings: GuildSettings, show_lineup: bool = False) -> str:
         active_queues: list[MogiQueue] = []
         full_queues: list[MogiQueue] = []
         for queue in self.mogi_queues.values():
@@ -92,7 +92,11 @@ class MogiBot(commands.Bot):
                 text += "\n"
 
                 if show_lineup:
-                    text += ", ".join([player.name for player in queue.players])
+                    lu_text = queue.get_teams_text(channel_settings, show_average_rating=False)
+                    if lu_text is None:
+                        lu_text = ", ".join([player.name for player in queue.players])
+
+                    text += lu_text
                     text += "\n\n"
 
         if not show_lineup:
@@ -101,6 +105,11 @@ class MogiBot(commands.Bot):
         text += f"Last updated: <t:{int(discord.utils.utcnow().timestamp())}:R>\n"
         if not show_lineup:
             text += f"Bot last restarted: <t:{int(self.bot_boot_time.timestamp())}:f>"
+
+        return text
+
+    async def process_mogilist_channel(self, settings: GuildSettings, message: discord.Message | None, channel: discord.TextChannel, show_lineup: bool = False):
+        text = await self.get_ml_mllu_text(settings, show_lineup)
 
         if message is None:
             message = await channel.send(text)

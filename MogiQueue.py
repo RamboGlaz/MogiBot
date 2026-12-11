@@ -76,13 +76,19 @@ class MogiQueue:
         players = [player for player in self.players if not player.is_sub]
         return self.get_average_for_players(players)
 
-    def get_teams_text(self, channel_settings: ChannelSettings) -> str | None:
+    def sort_teams_by_average_rating(self):
+        if not self.teams or not self.format:
+            return
+
+        self.teams.sort(key=lambda team: self.get_average_for_players(team) or 0, reverse=True)
+
+    def get_teams_text(self, channel_settings: ChannelSettings, show_average_rating: bool = True) -> str | None:
         if not self.teams or not self.format:
             return None
 
         average_rating = self.get_mogi_average_rating()
         text = ""
-        if average_rating is not None:
+        if average_rating is not None and show_average_rating:
             text += f"**Room Average: {average_rating} {channel_settings.configuration["rating"]["name"]}**\n"
 
         for idx, team in enumerate(self.teams, start=1):

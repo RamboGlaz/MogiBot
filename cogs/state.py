@@ -4,7 +4,8 @@ from discord import app_commands
 from MogiBot import MogiBot
 from MogiQueue import MogiQueue
 from ChannelSettings import ChannelSettings
-from utils import has_channel_config, has_queue
+from GuildSettings import GuildSettings
+from utils import has_channel_config, has_queue, has_config
 from datetime import datetime
 
 
@@ -162,6 +163,14 @@ class State(commands.Cog):
 
         await interaction.response.send_message(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/ch`, `/d` or `/l`! (**{new_queue.format_expected_room_size(channel_settings)}**)", view=JoinQueueView(channel_settings))
         await interaction.followup.send(new_queue.get_ping_text(channel_settings))
+
+    @app_commands.command(description="Get the list of active and full mogis in the server")
+    @has_config()
+    async def mllu(self, interaction: discord.Interaction):
+        bot: MogiBot = interaction.client
+        settings: GuildSettings = bot.get_guild_settings(interaction.guild.id)
+        text = await bot.get_ml_mllu_text(settings, show_lineup=True)
+        await interaction.response.send_message(text, ephemeral=True)
 
     async def cog_load(self):
         self.bot.add_view(JoinQueueView())
