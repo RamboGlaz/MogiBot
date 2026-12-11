@@ -8,7 +8,36 @@ from utils import has_channel_config, has_queue
 from datetime import datetime
 
 
-class Submit(commands.Cog):
+class JoinButton(discord.ui.Button):
+    def __init__(self, label: str, custom_id: str, cog_command: str):
+        super().__init__(label=label, custom_id=custom_id, style=discord.ButtonStyle.primary)
+        self.cog_command = cog_command
+
+    async def callback(self, interaction: discord.Interaction):
+        bot: MogiBot = interaction.client
+        participation = bot.get_cog("Participation")
+        if participation is None or bot.get_channel_settings(interaction.guild.id, interaction.channel.id) is None or bot.get_mogi_queue(interaction) is None:
+            await interaction.response.send_message("This button is not available right now.", ephemeral=True)
+            return
+
+        command = getattr(participation, self.cog_command)
+        await command.callback(participation, interaction)
+
+
+class JoinQueueView(discord.ui.View):
+    def __init__(self, channel_settings: ChannelSettings | None = None):
+        super().__init__(timeout=None)
+        toggle = {} if channel_settings is None else channel_settings.configuration["toggle"]
+
+        if toggle.get("regular", True):
+            self.add_item(JoinButton("Can", "mogi:c", "c"))
+        if toggle.get("host", True):
+            self.add_item(JoinButton("Can host", "mogi:ch", "ch"))
+        if toggle.get("bagger", False):
+            self.add_item(JoinButton("Can bag", "mogi:cb", "cb"))
+
+
+class State(commands.Cog):
     def __init__(self, bot: MogiBot):
         self.bot = bot
 
@@ -32,7 +61,7 @@ class Submit(commands.Cog):
             queue.save_to_file()
 
             self.bot.mogi_queues[interaction.channel.id] = queue
-            await interaction.response.send_message(f"{interaction.user.display_name} has started a mogi -- type `/c`, `/d` or `/l` to join! (**{queue.format_expected_room_size(channel_settings)}**)")
+            await interaction.response.send_message(f"{interaction.user.display_name} has started a mogi -- type `/c`, `/ch`, `/d` or `/l`! (**{queue.format_expected_room_size(channel_settings)}**)", view=JoinQueueView(channel_settings))
 
     @app_commands.command(description="End a Mogi queue")
     @has_channel_config()
@@ -131,9 +160,12 @@ class Submit(commands.Cog):
 
         new_queue.save_to_file()
 
-        await interaction.response.send_message(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/d` or `/l` to join! (**{new_queue.format_expected_room_size(channel_settings)}**)")
+        await interaction.response.send_message(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/ch`, `/d` or `/l`! (**{new_queue.format_expected_room_size(channel_settings)}**)", view=JoinQueueView(channel_settings))
         await interaction.followup.send(new_queue.get_ping_text(channel_settings))
+
+    async def cog_load(self):
+        self.bot.add_view(JoinQueueView())
 
 
 async def setup(bot: MogiBot):
-    await bot.add_cog(Submit(bot))
+    await bot.add_cog(State(bot))

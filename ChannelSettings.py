@@ -52,12 +52,15 @@ class ChannelSettings:
             },
             "timer": {
                 "inactive_message": 25,
-                "inactive_remove": 5,
+                "inactive_remove": 30,
                 "minimum_inside_lu_end_delay": 50,
                 "minimum_outside_lu_end_delay": 60,
                 "voting": 2
             },
-            "rating_name": "MMR",
+            "rating": {
+                "name": "MMR",
+                "source": "rt"
+            },
             "voting": {
                 "voting1": ["FFA", "2v2", "3v3", "4v4", "6v6"],
                 "voting2": [],

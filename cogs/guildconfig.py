@@ -12,8 +12,13 @@ def format_boolean(value: bool) -> str:
     return "✅" if value else "❌"
 
 
-def format_channel(value: discord.TextChannel) -> str:
-    return f"<#{value.id}>" if value else "not set"
+def format_channel(value: discord.TextChannel | int) -> str:
+    if isinstance(value, int):
+        return f"<#{value}>" if value != 0 else "not set"
+    elif isinstance(value, discord.abc.Messageable):
+        return f"<#{value.id}>" if value else "not set"
+    else:
+        return ""
 
 
 def format_role_list(value: list[discord.Role]) -> str:
@@ -156,7 +161,17 @@ SECTIONS: list[Section] = [
             "minimum_outside_lu_end_delay": Setting("Minimum minutes before someone outside the lineup can end the current mogi", (0, 1440)),
             "voting": Setting("Minutes players have to vote", (0, 5)),
         },
-    )
+    ),
+    Section(
+        name="rating",
+        description="Player rating system",
+        value_type=str,
+        value_help="The new rating system to use",
+        settings={
+            "name": Setting("Name of the rating system"),
+            "source": Setting("Source of the rating system (none, rt, ct, rr, rr_ct, rr_tt)"),
+        },
+    ),
 ]
 
 

@@ -16,6 +16,8 @@ class MogiPlayer:
     name: str
     join_time: datetime
     last_active_time: datetime
+    fc: str | None = None
+    was_warned: bool = False
     rating: int | None = None
     is_bagger: bool = False
     is_host: bool = False
@@ -36,6 +38,7 @@ class MogiQueue:
         self.players: list[MogiPlayer] = []
         self.format = None
         self.teams: list[list[MogiPlayer]] = []
+        self.host: MogiPlayer | None = None
 
     def format_room_size(self, channel_settings: ChannelSettings) -> str:
         num_players = channel_settings.configuration["num"]["player"]
@@ -80,7 +83,7 @@ class MogiQueue:
         average_rating = self.get_mogi_average_rating()
         text = ""
         if average_rating is not None:
-            text += f"**Room Average: {average_rating} {channel_settings.configuration["rating_name"]}**\n"
+            text += f"**Room Average: {average_rating} {channel_settings.configuration["rating"]["name"]}**\n"
 
         for idx, team in enumerate(self.teams, start=1):
             text += f"``Team {idx}``: "
@@ -88,7 +91,7 @@ class MogiQueue:
 
             team_average = self.get_average_for_players(team)
             if team_average is not None:
-                text += f" ({channel_settings.configuration["rating_name"]}: {team_average})"
+                text += f" ({channel_settings.configuration["rating"]["name"]}: {team_average})"
 
             text += "\n"
 
@@ -107,7 +110,7 @@ class MogiQueue:
             if player.is_sub:
                 special_indicators.append("*sub*")
             if player.rating is not None:
-                special_indicators.append(f"{channel_settings.configuration["rating_name"]}: {player.rating}")
+                special_indicators.append(f"{channel_settings.configuration["rating"]["name"]}: {player.rating}")
 
             if special_indicators:
                 text += f"``{idx}``. {player.name} ({', '.join(special_indicators)})\n"
@@ -115,7 +118,7 @@ class MogiQueue:
                 text += f"``{idx}``. {player.name}\n"
 
         if average_rating is not None:
-            text += f"**Room Average: {average_rating} {channel_settings.configuration["rating_name"]}**\n"
+            text += f"**Room Average: {average_rating} {channel_settings.configuration["rating"]["name"]}**\n"
 
         return text
 
@@ -131,31 +134,41 @@ class MogiQueue:
         return msg + " " + added_message
 
     def save_to_file(self):
-        queue_file = f"data/{self.guild_id}/{self.channel_id}_mogi.json"
-        os.makedirs(os.path.dirname(queue_file), exist_ok=True)
+        try:
+            queue_file = f"data/{self.guild_id}/{self.channel_id}_mogi.json"
+            os.makedirs(os.path.dirname(queue_file), exist_ok=True)
 
-        data = {
-            "has_started": self.has_started,
-            "has_filled": self.has_filled,
-            "start_time": self.start_time.isoformat() if self.start_time else None,
-            "fill_time": self.fill_time.isoformat() if self.fill_time else None,
-            "last_ping_time": self.last_ping_time.isoformat() if self.last_ping_time else None,
-            "last_public_list_time": self.last_public_list_time.isoformat() if self.last_public_list_time else None,
-            "players": [{
-                **asdict(player),
-                "join_time": player.join_time.isoformat(),
-                "last_active_time": player.last_active_time.isoformat(),
-            } for player in self.players],
-            "format": self.format,
-            "teams": [[{
-                **asdict(player),
-                "join_time": player.join_time.isoformat(),
-                "last_active_time": player.last_active_time.isoformat(),
-            } for player in team] for team in self.teams]
-        }
+            data = {
+                "has_started": self.has_started,
+                "has_filled": self.has_filled,
+                "start_time": self.start_time.isoformat() if self.start_time else None,
+                "fill_time": self.fill_time.isoformat() if self.fill_time else None,
+                "last_ping_time": self.last_ping_time.isoformat() if self.last_ping_time else None,
+                "last_public_list_time": self.last_public_list_time.isoformat() if self.last_public_list_time else None,
+                "players": [{
+                    **asdict(player),
+                    "join_time": player.join_time.isoformat(),
+                    "last_active_time": player.last_active_time.isoformat(),
+                } for player in self.players],
+                "format": self.format,
+                "host": {
+                    **asdict(self.host),
+                    "join_time": self.host.join_time.isoformat(),
+                    "last_active_time": self.host.last_active_time.isoformat(),
+                } if self.host else None,
+                "teams": [[{
+                    **asdict(player),
+                    "join_time": player.join_time.isoformat(),
+                    "last_active_time": player.last_active_time.isoformat(),
+                } for player in team] for team in self.teams]
+            }
 
-        with open(queue_file, "w") as f:
-            json.dump(data, f, indent=4)
+            with open(queue_file, "w") as f:
+                json.dump(data, f, indent=4)
+        except AttributeError as e:
+            for team in self.teams:
+                for player in team:
+                    print(player.join_time, type(player.join_time))
 
     def load_from_file(self):
         queue_file = f"data/{self.guild_id}/{self.channel_id}_mogi.json"
@@ -175,7 +188,16 @@ class MogiQueue:
                 "last_active_time": datetime.fromisoformat(player["last_active_time"]),
             }) for player in loaded["players"]]
             self.format = loaded["format"]
-            self.teams = [[MogiPlayer(**player) for player in team] for team in loaded["teams"]]
+            self.host = MogiPlayer(**{
+                **loaded["host"],
+                "join_time": datetime.fromisoformat(loaded["host"]["join_time"]),
+                "last_active_time": datetime.fromisoformat(loaded["host"]["last_active_time"]),
+            }) if loaded["host"] else None
+            self.teams = [[MogiPlayer(**{
+                **player,
+                "join_time": datetime.fromisoformat(player["join_time"]),
+                "last_active_time": datetime.fromisoformat(player["last_active_time"]),
+            }) for player in team] for team in loaded["teams"]]
 
     def delete_file(self):
         queue_file = f"data/{self.guild_id}/{self.channel_id}_mogi.json"

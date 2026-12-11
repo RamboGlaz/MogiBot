@@ -151,7 +151,17 @@ SECTIONS: list[Section] = [
             "minimum_outside_lu_end_delay": Setting("Minimum minutes before someone outside the lineup can end the current mogi", (0, 1440)),
             "voting": Setting("Minutes players have to vote", (0, 5)),
         },
-    )
+    ),
+    Section(
+        name="rating",
+        description="Player rating system",
+        value_type=str,
+        value_help="The new rating system to use",
+        settings={
+            "name": Setting("Name of the rating system"),
+            "source": Setting("Source of the rating system (none, rt, ct, rr, rr_ct, rr_tt)"),
+        },
+    ),
 ]
 
 
