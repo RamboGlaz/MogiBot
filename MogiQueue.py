@@ -80,7 +80,7 @@ class MogiQueue:
         if not self.teams or not self.format:
             return
 
-        self.teams.sort(key=lambda team: self.get_average_for_players(team) or 0, reverse=True)
+        self.teams.sort(key=lambda team: self.get_average_for_players(team) or -99999, reverse=True)
 
     def get_teams_text(self, channel_settings: ChannelSettings, show_average_rating: bool = True) -> str | None:
         if not self.teams or not self.format:
