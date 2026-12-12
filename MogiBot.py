@@ -149,46 +149,54 @@ class MogiBot(commands.Bot):
 
                 await self.process_mogilist_channel(settings, message, mogilist_lineup_channel, show_lineup=True)
 
+    # If an exception occurs in the task, the task will stop running
+    # Make sure to handle exceptions if you ever change this code because inactivity checks are insanely important
     @tasks.loop(seconds=45)
     async def tick(self):
-        start = time.perf_counter()
-        for guild_id in self.guild_settings.keys():
-            last_update_time = self.last_ml_mllu_update_time.get(guild_id)
-            # Weird rate-limit bug after a reconnection (wtf???)
-            if last_update_time is not None and (datetime.now() - last_update_time).total_seconds() < 40:
-                continue
+        try:
+            start = time.perf_counter()
+            for guild_id in self.guild_settings.keys():
+                last_update_time = self.last_ml_mllu_update_time.get(guild_id)
+                # Weird rate-limit bug after a reconnection (wtf???)
+                if last_update_time is not None and (datetime.now() - last_update_time).total_seconds() < 40:
+                    continue
 
-            await self.process_ml_mllu_channels(guild_id)
-            self.last_ml_mllu_update_time[guild_id] = datetime.now()
-        end = time.perf_counter()
+                await self.process_ml_mllu_channels(guild_id)
+                self.last_ml_mllu_update_time[guild_id] = datetime.now()
+            end = time.perf_counter()
 
-        log.info(f"Processed ML/MLLU channels for {len(self.guild_settings)} guilds in {end - start:.2f} seconds.")
+            log.info(f"Processed ML/MLLU channels for {len(self.guild_settings)} guilds in {end - start:.2f} seconds.")
+        except Exception as e:
+            log.exception("Error processing ML/MLLU updates...", exc_info=e)
 
-        for _, queue in self.mogi_queues.items():
-            async with queue.mutex:
-                if queue.has_started and not queue.has_filled:
-                    for player in queue.players:
-                        if player.last_active_time is not None:
-                            inactive_duration = (datetime.now() - player.last_active_time).total_seconds()
-                            channel_settings = self.get_channel_settings(queue.guild_id, queue.channel_id)
-                            if channel_settings is not None:
-                                inactive_message_threshold = channel_settings.configuration["timer"]["inactive_message"] * 60
-                                inactive_remove_threshold = channel_settings.configuration["timer"]["inactive_remove"] * 60
-                                inactive_left_minutes = channel_settings.configuration["timer"]["inactive_remove"] - \
-                                    channel_settings.configuration["timer"]["inactive_message"]
+        try:
+            for _, queue in self.mogi_queues.items():
+                async with queue.mutex:
+                    if queue.has_started and not queue.has_filled:
+                        for player in queue.players:
+                            if player.last_active_time is not None:
+                                inactive_duration = (datetime.now() - player.last_active_time).total_seconds()
+                                channel_settings = self.get_channel_settings(queue.guild_id, queue.channel_id)
+                                if channel_settings is not None:
+                                    inactive_message_threshold = channel_settings.configuration["timer"]["inactive_message"] * 60
+                                    inactive_remove_threshold = channel_settings.configuration["timer"]["inactive_remove"] * 60
+                                    inactive_left_minutes = channel_settings.configuration["timer"]["inactive_remove"] - \
+                                        channel_settings.configuration["timer"]["inactive_message"]
 
-                                if inactive_duration >= inactive_message_threshold and inactive_duration < inactive_remove_threshold:
-                                    if not player.was_warned:
+                                    if inactive_duration >= inactive_message_threshold and inactive_duration < inactive_remove_threshold:
+                                        if not player.was_warned:
+                                            channel = self.get_channel(queue.channel_id)
+                                            if channel is not None:
+                                                await channel.send(f"<@{player.discord_id}>, type something in the chat in the next {inactive_left_minutes} minutes or you will be removed from the queue due to inactivity.")
+                                                player.was_warned = True
+                                    elif inactive_duration >= inactive_remove_threshold:
                                         channel = self.get_channel(queue.channel_id)
                                         if channel is not None:
-                                            await channel.send(f"<@{player.discord_id}>, type something in the chat in the next {inactive_left_minutes} minutes or you will be removed from the queue due to inactivity.")
-                                            player.was_warned = True
-                                elif inactive_duration >= inactive_remove_threshold:
-                                    channel = self.get_channel(queue.channel_id)
-                                    if channel is not None:
-                                        await channel.send(f"{player.name} has been removed from the queue due to inactivity.")
-                                        queue.players.remove(player)
-                                        queue.save_to_file()
+                                            await channel.send(f"{player.name} has been removed from the queue due to inactivity.")
+                                            queue.players.remove(player)
+                                            queue.save_to_file()
+        except Exception as e:
+            log.exception("Error processing inactivity checks...", exc_info=e)
 
     @tick.before_loop
     async def before_tick(self):
