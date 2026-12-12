@@ -95,6 +95,8 @@ class MogiBot(commands.Bot):
                     lu_text = queue.get_teams_text(channel_settings, show_average_rating=False)
                     if lu_text is None:
                         lu_text = ", ".join([player.name for player in queue.players])
+                    else:
+                        lu_text = lu_text[:-1]  # Remove the last newline character
 
                     text += lu_text
                     text += "\n\n"
