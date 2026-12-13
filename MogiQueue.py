@@ -5,8 +5,65 @@ from discord import channel
 from ChannelSettings import ChannelSettings
 from utils import pluralize
 import asyncio
+import pickle
+import discord
 import os
 import json
+
+
+@dataclass
+class NotifiedPlayer:
+    discord_id: int
+    name: str
+
+
+class NotificationManager:
+    def __init__(self):
+        self.notify_next: dict[int, dict[int, list[NotifiedPlayer]]] = {}
+
+    def get_notify_next(self, guild_id: int, channel_id: int) -> list[NotifiedPlayer]:
+        if guild_id not in self.notify_next:
+            self.notify_next[guild_id] = {}
+        if channel_id not in self.notify_next[guild_id]:
+            self.notify_next[guild_id][channel_id] = []
+        return self.notify_next[guild_id][channel_id]
+
+    def do_notify_next(self, guild_id: int, channel_id: int, user: discord.User) -> bool:
+        notify_list = self.get_notify_next(guild_id, channel_id)
+        if any(player.discord_id == user.id for player in notify_list):
+            return True
+
+        notify_list.append(NotifiedPlayer(discord_id=user.id, name=user.display_name))
+        self.save_notify_next(guild_id)
+        return False
+
+    def do_unnotify_next(self, guild_id: int, channel_id: int, user: discord.User) -> bool:
+        notify_list = self.get_notify_next(guild_id, channel_id)
+        player = next((player for player in notify_list if player.discord_id == user.id), None)
+        if player:
+            notify_list.remove(player)
+            self.save_notify_next(guild_id)
+            return True
+
+        return False
+
+    def clear_notify_next(self, guild_id: int, channel_id: int):
+        if guild_id in self.notify_next and channel_id in self.notify_next[guild_id]:
+            self.notify_next[guild_id][channel_id] = []
+
+    def save_notify_next(self, guild_id: int):
+        notify_file = f"data/{guild_id}/notify_next.pkl"
+        os.makedirs(os.path.dirname(notify_file), exist_ok=True)
+        with open(notify_file, "wb") as f:
+            pickle.dump(self.notify_next.get(guild_id, {}), f)
+
+    def load_notify_next(self, guild_id: int):
+        notify_file = f"data/{guild_id}/notify_next.pkl"
+        if os.path.exists(notify_file):
+            with open(notify_file, "rb") as f:
+                self.notify_next[guild_id] = pickle.load(f)
+        else:
+            self.notify_next[guild_id] = {}
 
 
 @dataclass

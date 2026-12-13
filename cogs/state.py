@@ -61,8 +61,13 @@ class State(commands.Cog):
 
             queue.save_to_file()
 
+            list_notify = self.bot.notification_mgr.get_notify_next(interaction.guild.id, interaction.channel.id)
+            self.bot.notification_mgr.clear_notify_next(interaction.guild.id, interaction.channel.id)
             self.bot.mogi_queues[interaction.channel.id] = queue
             await interaction.response.send_message(f"{interaction.user.display_name} has started a mogi -- type `/c`, `/ch`, `/d` or `/l`! (**{queue.format_expected_room_size(channel_settings)}**)", view=JoinQueueView(channel_settings))
+            if list_notify:
+                mentions_list = [f"<@{player.discord_id}>" for player in list_notify]
+                await interaction.followup.send(f"{", ".join(mentions_list)} -- a new Mogi queue has started!")
 
     @app_commands.command(description="End a Mogi queue")
     @has_channel_config()
@@ -161,8 +166,15 @@ class State(commands.Cog):
 
         new_queue.save_to_file()
 
+        list_notify = self.bot.notification_mgr.get_notify_next(interaction.guild.id, interaction.channel.id)
+        self.bot.notification_mgr.clear_notify_next(interaction.guild.id, interaction.channel.id)
+
         await interaction.response.send_message(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/ch`, `/d` or `/l`! (**{new_queue.format_expected_room_size(channel_settings)}**)", view=JoinQueueView(channel_settings))
         await interaction.followup.send(new_queue.get_ping_text(channel_settings))
+
+        if list_notify:
+            mentions_list = [f"<@{player.discord_id}>" for player in list_notify]
+            await interaction.followup.send(f"{', '.join(mentions_list)} -- a new Mogi queue has started!")
 
     @app_commands.command(description="Get the list of active and full mogis in the server")
     @has_config()
@@ -171,6 +183,41 @@ class State(commands.Cog):
         settings: GuildSettings = bot.get_guild_settings(interaction.guild.id)
         text = await bot.get_ml_mllu_text(settings, show_lineup=True)
         await interaction.response.send_message(text, ephemeral=True)
+
+    @app_commands.command(description="Notify me when the next Mogi queue starts")
+    @has_channel_config()
+    @has_queue()
+    async def notifyme(self, interaction: discord.Interaction):
+        bot: MogiBot = interaction.client
+        already_registered = bot.notification_mgr.do_notify_next(interaction.guild.id, interaction.channel.id, interaction.user)
+        if not already_registered:
+            await interaction.response.send_message(f"{interaction.user.display_name} will be notified when the next Mogi queue starts.")
+        else:
+            await interaction.response.send_message(f"You are already registered to be notified when the next Mogi queue starts.", ephemeral=True)
+
+    @app_commands.command(description="Do not notify me when the next Mogi queue starts")
+    @has_channel_config()
+    @has_queue()
+    async def unnotifyme(self, interaction: discord.Interaction):
+        bot: MogiBot = interaction.client
+        already_registered = bot.notification_mgr.do_unnotify_next(interaction.guild.id, interaction.channel.id, interaction.user)
+        if already_registered:
+            await interaction.response.send_message(f"{interaction.user.display_name} will **not** be notified when the next Mogi queue starts.")
+        else:
+            await interaction.response.send_message(f"You are not registered to be notified when the next Mogi queue starts.", ephemeral=True)
+
+    @app_commands.command(description="List the users who will be notified when the next Mogi queue starts")
+    @has_channel_config()
+    @has_queue()
+    async def listnotifyme(self, interaction: discord.Interaction):
+        bot: MogiBot = interaction.client
+        notify_list = bot.notification_mgr.get_notify_next(interaction.guild.id, interaction.channel.id)
+        if notify_list:
+            name_list = [player.name for player in notify_list]
+
+            await interaction.response.send_message(f"The following users will be notified when the next Mogi queue starts: {", ".join(name_list)}")
+        else:
+            await interaction.response.send_message("No users are registered to be notified when the next Mogi queue starts.", ephemeral=True)
 
     async def cog_load(self):
         self.bot.add_view(JoinQueueView())

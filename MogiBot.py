@@ -8,7 +8,7 @@ from discord.ext import commands, tasks
 from GuildSettings import GuildSettings
 from ChannelSettings import ChannelSettings
 from utils import MissingPermissions, MissingConfig, pluralize
-from MogiQueue import MogiQueue
+from MogiQueue import MogiQueue, NotificationManager
 from mmr_fetch.MMRFetcher import MMRFetcher
 from mmr_fetch.RegularLounge import RegularLoungeMMRFetcher
 from mmr_fetch.RetroRewindLounge import RetroRewindLoungeMMRFetcher
@@ -35,6 +35,7 @@ class MogiBot(commands.Bot):
             "rr_ct": RetroRewindLoungeMMRFetcher("rr_ct"),
             "rr_tt": RetroRewindLoungeMMRFetcher("rr_tt"),
         }
+        self.notification_mgr: NotificationManager = NotificationManager()
 
     def get_guild_settings(self, guild_id: int) -> GuildSettings | None:
         return self.guild_settings.get(guild_id)
@@ -303,6 +304,7 @@ class MogiBot(commands.Bot):
             if os.path.isdir(f"data/{guild_id}"):
                 self.guild_settings[int(guild_id)] = GuildSettings(int(guild_id))
                 self.load_fcs(int(guild_id))
+                self.notification_mgr.load_notify_next(int(guild_id))
 
         # Load channel settings for all guilds (data/<guild_id>/<channel_id>.json)
         for guild_id in os.listdir("data"):
