@@ -490,7 +490,7 @@ class Participation(commands.Cog):
                         player_names = ", ".join(player.name for player in players)
                         await other_channel.send(f"{player_names} {pluralize(len(players), 'has', 'have')} been removed from the queue because another mogi in {current_channel.mention} ({current_channel.name}) has filled.")
 
-        await interaction.response.send_message(f"{player.name} has joined the mogi -- ({len(queue.players)}/{queue_size} players)")
+        await interaction.response.send_message(f"{player.name} has joined the mogi -- ({len(queue.players)}/{queue_size} players)\nYou can `/d` in 15 seconds")
         if queue_has_just_filled:
             run_in_background(self.start_and_poll(interaction.channel, queue, channel_settings))
 
@@ -622,6 +622,10 @@ class Participation(commands.Cog):
                 await interaction.response.send_message("You are not in the queue.", ephemeral=True)
                 return
 
+            if (datetime.now() - player.join_time).total_seconds() < 15:
+                await interaction.response.send_message("You cannot drop from the queue within 15 seconds of joining.", ephemeral=True)
+                return
+
             if queue.has_filled and not player.is_sub:
                 await interaction.response.send_message("You cannot drop after the mogi has filled.", ephemeral=True)
                 return
@@ -633,6 +637,7 @@ class Participation(commands.Cog):
             await interaction.response.send_message(f"{player.name} has dropped from the mogi -- ({len(queue.players)}/{queue_size} players)")
 
     @app_commands.command(description="Drop from all non-full queues")
+    @app_commands.checks.cooldown(1, 15, key=lambda i: (i.guild_id, i.user.id))
     async def da(self, interaction: discord.Interaction):
         queues_dropped_from = []
         for queue in self.bot.mogi_queues.values():
