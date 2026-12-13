@@ -74,7 +74,9 @@ class MogiBot(commands.Bot):
 
         text = f"There {syntax_active} {len(active_queues)} {syntax_active_queues} and {len(full_queues)} {syntax_full_queues}.\n\n"
 
-        for queue in (active_queues + full_queues):
+        all_queues = active_queues + full_queues
+        sorted_queues = sorted(all_queues, key=lambda q: self.get_channel(q.channel_id).position if self.get_channel(q.channel_id) else 0)
+        for queue in sorted_queues:
             async with queue.mutex:
                 fill_channel = self.get_channel(queue.channel_id)
                 if fill_channel is None:
