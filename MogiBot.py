@@ -91,6 +91,8 @@ class MogiBot(commands.Bot):
 
                 if queue.has_filled:
                     text += f" - <t:{int(queue.fill_time.timestamp())}:R>"
+                    if queue.format:
+                        text += f" - {queue.format}"
 
                 text += "\n"
 
