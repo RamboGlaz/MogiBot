@@ -194,15 +194,22 @@ class MogiBot(commands.Bot):
                                         if not player.was_warned:
                                             channel = self.get_channel(queue.channel_id)
                                             if channel is not None:
-                                                await channel.send(f"<@{player.discord_id}>, type something in the chat in the next {inactive_left_minutes} minutes or you will be removed from the queue due to inactivity.")
-                                                player.was_warned = True
-                                                queue.save_to_file()
+                                                try:
+                                                    await channel.send(f"<@{player.discord_id}>, type something in the chat in the next {inactive_left_minutes} minutes or you will be removed from the queue due to inactivity.")
+                                                    player.was_warned = True
+                                                    queue.save_to_file()
+                                                except:
+                                                    log.exception(
+                                                        f"Failed to send inactivity warning to {player.name} in channel {queue.channel_id}.")
                                     elif inactive_duration >= inactive_remove_threshold:
                                         channel = self.get_channel(queue.channel_id)
                                         if channel is not None:
-                                            await channel.send(f"{player.name} has been removed from the queue due to inactivity.")
-                                            queue.players.remove(player)
-                                            queue.save_to_file()
+                                            try:
+                                                await channel.send(f"{player.name} has been removed from the queue due to inactivity.")
+                                                queue.players.remove(player)
+                                                queue.save_to_file()
+                                            except:
+                                                log.exception(f"Failed to remove inactive player {player.name} from channel {queue.channel_id}.")
         except Exception as e:
             log.exception("Error processing inactivity checks...", exc_info=e)
 
