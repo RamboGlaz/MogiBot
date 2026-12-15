@@ -88,7 +88,7 @@ class State(commands.Cog):
             can_end = True
         else:
             # Check time since last filled
-            is_inside_lu = any(player.discord_id == interaction.user.id for player in queue.players)
+            is_inside_lu = any(player.discord_id == interaction.user.id and not player.is_sub for player in queue.players)
             if queue.has_filled:
                 minutes_since_filled = (datetime.now() - queue.fill_time).total_seconds() / 60
                 if is_inside_lu and minutes_since_filled >= channel_settings.configuration["timer"]["minimum_inside_lu_end_delay"]:
@@ -143,7 +143,7 @@ class State(commands.Cog):
 
         can_end = channel_settings.is_allowed_to_end(interaction.user)
         if not can_end and queue.has_filled:
-            is_inside_lu = any(player.discord_id == interaction.user.id for player in queue.players)
+            is_inside_lu = any(player.discord_id == interaction.user.id and not player.is_sub for player in queue.players)
             minutes_since_filled = (datetime.now() - queue.fill_time).total_seconds() / 60
             minutes_inside_lu_end_delay = channel_settings.configuration["timer"]["minimum_inside_lu_end_delay"]
             minutes_outside_lu_end_delay = channel_settings.configuration["timer"]["minimum_outside_lu_end_delay"]
