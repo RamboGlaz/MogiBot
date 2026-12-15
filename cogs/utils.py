@@ -46,6 +46,12 @@ class Utils(commands.Cog):
         queue = self.bot.get_mogi_queue(interaction)
         has_filled = queue.has_filled if queue else False
 
+        # If the category name is "Squad Queue", then count as it filled (for Lounge, RR Lounge purposes)
+        if not has_filled:
+            category = interaction.channel.category
+            if category and category.name.lower() == "squad queue":
+                has_filled = True
+
         if cups:
             cup_list = RT_CUP_LIST.copy()
             random.shuffle(cup_list)
