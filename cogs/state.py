@@ -8,6 +8,9 @@ from GuildSettings import GuildSettings
 from utils import has_channel_config, has_queue, has_config
 from datetime import datetime
 
+import logging
+log = logging.getLogger(__name__)
+
 
 class JoinButton(discord.ui.Button):
     def __init__(self, label: str, custom_id: str, cog_command: str):
@@ -142,20 +145,19 @@ class State(commands.Cog):
         if not can_end and queue.has_filled:
             is_inside_lu = any(player.discord_id == interaction.user.id for player in queue.players)
             minutes_since_filled = (datetime.now() - queue.fill_time).total_seconds() / 60
-            timer = channel_settings.configuration["timer"]
-            delay_key = "minimum_inside_lu_end_delay" if is_inside_lu else "minimum_outside_lu_end_delay"
-            can_end = minutes_since_filled >= timer[delay_key]
+            minutes_inside_lu_end_delay = channel_settings.configuration["timer"]["minimum_inside_lu_end_delay"]
+            minutes_outside_lu_end_delay = channel_settings.configuration["timer"]["minimum_outside_lu_end_delay"]
+            if is_inside_lu and minutes_since_filled >= minutes_inside_lu_end_delay:
+                can_end = True
+            elif minutes_since_filled >= minutes_outside_lu_end_delay:
+                can_end = True
+            else:
+                remaining_time = minutes_inside_lu_end_delay - minutes_since_filled if is_inside_lu else minutes_outside_lu_end_delay - minutes_since_filled
+                log.error(
+                    f"User {interaction.user.display_name} tried to end the Mogi queue but does not have permission. Remaining time: {remaining_time:.2f} minutes.")
 
         if not can_end:
             await interaction.response.send_message("You do not have permission to end the Mogi queue.", ephemeral=True)
-            return
-
-        if not channel_settings.is_allowed_to_start(interaction.user):
-            await interaction.response.send_message("You do not have permission to start a Mogi queue.", ephemeral=True)
-            return
-
-        if not channel_settings.is_at_least_moderator(interaction.user):
-            await interaction.response.send_message("You do not have permission to ping @here.", ephemeral=True)
             return
 
         new_queue = MogiQueue(interaction.guild.id, interaction.channel.id)
