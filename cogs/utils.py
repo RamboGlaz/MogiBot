@@ -43,7 +43,7 @@ class Utils(commands.Cog):
     @app_commands.command(description="Randomize the order for RT 32-track events")
     @app_commands.checks.dynamic_cooldown(cooldown_factory, key=lambda interaction: interaction.user.id)
     async def randomize_32t(self, interaction: discord.Interaction, cups: bool = False):
-        queue = self.bot.get_queue(interaction.guild.id, interaction.channel.id)
+        queue = self.bot.get_mogi_queue(interaction)
         has_filled = queue.has_filled if queue else False
 
         if cups:
