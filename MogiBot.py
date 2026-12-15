@@ -194,6 +194,7 @@ class MogiBot(commands.Bot):
                                             if channel is not None:
                                                 await channel.send(f"<@{player.discord_id}>, type something in the chat in the next {inactive_left_minutes} minutes or you will be removed from the queue due to inactivity.")
                                                 player.was_warned = True
+                                                queue.save_to_file()
                                     elif inactive_duration >= inactive_remove_threshold:
                                         channel = self.get_channel(queue.channel_id)
                                         if channel is not None:
