@@ -420,6 +420,34 @@ async def help(interaction: discord.Interaction):
         await interaction.followup.send(chunk, allowed_mentions=discord.AllowedMentions.none())
 
 
+async def propagate(interaction: discord.Interaction, setting: str):
+    tree = setting.split(".")
+    if len(tree) < 2:
+        await interaction.response.send_message("Please specify a setting to propagate in the format `section.key`.")
+        return
+
+    # Make sure the key exists
+    config = interaction.client.get_guild_settings(interaction.guild.id)
+    section = tree[0]
+    key = tree[1]
+
+    if section not in config.configuration or key not in config.configuration[section]:
+        await interaction.response.send_message(f"Unknown setting `{section}.{key}`.")
+        return
+
+    value = config.configuration[section][key]
+    bot: MogiBot = interaction.client
+
+    channel_list = []
+    for channel_config in bot.channel_settings[interaction.guild.id]:
+        channel_config.configuration[section][key] = value
+        channel_config.save_settings()
+        channel_list.append(interaction.guild.get_channel(channel_config.channel_id))
+
+    channel_list.sort(key=lambda channel: channel.position)
+    await interaction.response.send_message(f"Propagated `{section}.{key}` to {len(channel_list)} channels:\n{'\n'.join(channel.mention for channel in channel_list)}")
+
+
 def build_guildconfig_group() -> app_commands.Group:
     guildconfig = app_commands.Group(
         name="guildconfig",
@@ -434,6 +462,8 @@ def build_guildconfig_group() -> app_commands.Group:
     add_completed_command_to_group(guildconfig, "generate", "Generate a new configuration for this guild", generate, needs_config=False)
     add_completed_command_to_group(guildconfig, "view", "View the current configuration for this guild", view)
     add_completed_command_to_group(guildconfig, "help", "View help for the /guildconfig command", help)
+    add_completed_command_to_group(guildconfig, "propagate", "Propagate a single setting to all channels", propagate,
+                                   describe={"setting": "The setting to propagate"})
     return guildconfig
 
 
