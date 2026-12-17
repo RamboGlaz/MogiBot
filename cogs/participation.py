@@ -466,6 +466,9 @@ class Participation(commands.Cog):
                 if (other_queue.channel_id == queue.channel_id) or other_queue.has_filled or not other_queue.has_started:
                     continue
 
+                if other_queue.guild_id != queue.guild_id:
+                    continue
+
                 for main_player in main_lu:
                     if any(player.discord_id == main_player.discord_id for player in other_queue.players):
                         if other_queue.channel_id not in players_to_remove:
