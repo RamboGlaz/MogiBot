@@ -172,7 +172,7 @@ class State(commands.Cog):
         self.bot.notification_mgr.clear_notify_next(interaction.guild.id, interaction.channel.id)
 
         await interaction.response.send_message(f"{interaction.user.display_name} has ended the previous mogi and started a new one -- type `/c`, `/ch`, `/d` or `/l`! (**{new_queue.format_expected_room_size(channel_settings)}**)", view=JoinQueueView(channel_settings))
-        await interaction.followup.send(new_queue.get_ping_text(channel_settings))
+        await interaction.channel.send(new_queue.get_ping_text(channel_settings))
 
         if list_notify:
             mentions_list = [f"<@{player.discord_id}>" for player in list_notify]

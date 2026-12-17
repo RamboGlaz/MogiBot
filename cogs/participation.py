@@ -285,7 +285,7 @@ class Participation(commands.Cog):
     def get_players_text(self, queue: MogiQueue, channel_settings: ChannelSettings, main_lu: list[MogiPlayer]) -> tuple[str, discord.ui.View, MogiPlayer]:
         lu_text = queue.get_teams_text(channel_settings)
         if lu_text is None:
-            lu_text = queue.get_mogilist_text(channel_settings)
+            lu_text = queue.get_mogilist_text(channel_settings, main_lu=True, sort=True)
 
         possible_hosts = [player for player in main_lu if player.is_host]
         random.shuffle(possible_hosts)
@@ -311,7 +311,7 @@ class Participation(commands.Cog):
             host_view = CanHostView(self, queue, channel_settings, main_lu)
 
         if chosen_host is not None and chosen_host.fc is None:
-            host_text += f"\n<@{chosen_host.discord_id}> is the host but needs to set his FC."
+            host_text += f"\n<@{chosen_host.discord_id}> is the host but needs to set their FC."
             host_view = SetFCView(self, queue, channel_settings, main_lu, chosen_host)
 
         return f"## Players\n\n{lu_text}\n{host_text}", host_view, chosen_host
@@ -490,7 +490,7 @@ class Participation(commands.Cog):
                         player_names = ", ".join(player.name for player in players)
                         await other_channel.send(f"{player_names} {pluralize(len(players), 'has', 'have')} been removed from the queue because another mogi in {current_channel.mention} ({current_channel.name}) has filled.")
 
-        await interaction.response.send_message(f"{player.name} has joined the mogi -- ({len(queue.players)}/{queue_size} players)\nYou can `/d` in 15 seconds")
+        await interaction.response.send_message(f"{interaction.user.display_name} has joined the mogi -- ({len(queue.players)}/{queue_size} players)\nYou can `/d` in 15 seconds")
         if queue_has_just_filled:
             run_in_background(self.start_and_poll(interaction.channel, queue, channel_settings))
 

@@ -157,11 +157,15 @@ class MogiQueue:
 
         return text
 
-    def get_mogilist_text(self, channel_settings: ChannelSettings) -> str:
+    def get_mogilist_text(self, channel_settings: ChannelSettings, main_lu: bool = False, sort: bool = False) -> str:
         average_rating = self.get_mogi_average_rating()
         text = ""
 
-        for idx, player in enumerate(self.players, start=1):
+        player_list = self.players if main_lu else [player for player in self.players if not player.is_sub]
+        if sort:
+            player_list.sort(key=lambda player: player.rating if player.rating is not None else -99999, reverse=True)
+
+        for idx, player in enumerate(player_list, start=1):
             special_indicators = []
             if player.is_bagger:
                 special_indicators.append("*bagger*")
