@@ -161,7 +161,7 @@ class MogiQueue:
         average_rating = self.get_mogi_average_rating()
         text = ""
 
-        player_list = self.players if main_lu else [player for player in self.players if not player.is_sub]
+        player_list = self.players if not main_lu else [player for player in self.players if not player.is_sub]
         if sort:
             player_list.sort(key=lambda player: player.rating if player.rating is not None else -99999, reverse=True)
 
