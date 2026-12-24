@@ -16,8 +16,8 @@ class MogiStateAutomation(commands.Cog):
 
     @commands.Cog.listener("on_message")
     async def remove_players_if_main_queue_fills(self, message: discord.Message):
-        # if not message.author.bot or message.guild.id != 1215174119767932979:
-        #     return
+        if not message.author.bot or message.guild.id != 387347467332485122:
+            return
 
         display_name = message.author.display_name
         if "Queue" in display_name:
