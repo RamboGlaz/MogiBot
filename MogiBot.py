@@ -19,7 +19,10 @@ log = logging.getLogger(__name__)
 
 class MogiBot(commands.Bot):
     def __init__(self, ):
-        super().__init__(command_prefix="?", intents=discord.Intents.default())
+        intents = discord.Intents.default()
+        intents.message_content = True
+        intents.members = True
+        super().__init__(command_prefix="?", intents=intents)
         self.guild_settings: dict[int, GuildSettings] = {}  # Key: guild_id, Value: GuildSettings for that guild
         self.channel_settings: dict[int, list[ChannelSettings]] = {}  # Key: guild_id, Value: list of ChannelSettings for that guild
         self.mogi_queues: dict[int, MogiQueue] = {}  # Key: channel_id, Value: MogiQueue for that channel
