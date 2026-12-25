@@ -496,7 +496,7 @@ class Participation(commands.Cog):
         await interaction.response.send_message(f"{interaction.user.display_name} has joined the mogi -- ({len(queue.players)}/{queue_size} players)\nYou can `/d` in 15 seconds")
 
         is_half_lu = len(queue.players) == queue_size // 2
-        is_plus_one = len(queue.players) == queue_size + 1
+        is_plus_one = len(queue.players) == queue_size - 1
         if is_half_lu or is_plus_one:
             ping_text = queue.get_ping_text(channel_settings)
             await interaction.channel.send(ping_text)
