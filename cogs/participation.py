@@ -497,7 +497,7 @@ class Participation(commands.Cog):
 
         is_half_lu = len(queue.players) == queue_size // 2
         is_plus_one = len(queue.players) == queue_size - 1
-        if is_half_lu or is_plus_one:
+        if (is_half_lu or is_plus_one) and not queue.has_filled:
             ping_text = queue.get_ping_text(channel_settings)
             await interaction.channel.send(ping_text)
 

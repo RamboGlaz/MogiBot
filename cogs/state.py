@@ -105,6 +105,7 @@ class State(commands.Cog):
             await interaction.response.send_message("You do not have permission to end the Mogi queue.", ephemeral=True)
 
     @app_commands.command(description="Ping @here to fill the next Mogi queue")
+    @app_commands.checks.cooldown(1, 300, key=lambda interaction: interaction.channel.id)
     @has_channel_config()
     @has_queue()
     async def ping(self, interaction: discord.Interaction):
@@ -119,8 +120,8 @@ class State(commands.Cog):
             return
 
         last_time_pinged_minutes = (datetime.now() - queue.last_ping_time).total_seconds() / 60 if queue.last_ping_time else None
-        if last_time_pinged_minutes is not None and last_time_pinged_minutes < 3:
-            await interaction.response.send_message(f"You can only ping @here once every 5 minutes. Please wait {3 - last_time_pinged_minutes:.0f} more minutes.", ephemeral=True)
+        if last_time_pinged_minutes is not None and last_time_pinged_minutes < 5:
+            await interaction.response.send_message(f"You can only ping @here once every 5 minutes. Please wait {5 - last_time_pinged_minutes:.0f} more minutes.", ephemeral=True)
             return
 
         queue.last_ping_time = datetime.now()
