@@ -119,6 +119,10 @@ class State(commands.Cog):
             await interaction.response.send_message("The Mogi queue has not started yet.", ephemeral=True)
             return
 
+        if queue.has_filled:
+            await interaction.response.send_message("The Mogi queue has already filled. Ping manually if needed.", ephemeral=True)
+            return
+
         last_time_pinged_minutes = (datetime.now() - queue.last_ping_time).total_seconds() / 60 if queue.last_ping_time else None
         if last_time_pinged_minutes is not None and last_time_pinged_minutes < 5:
             await interaction.response.send_message(f"You can only ping @here once every 5 minutes. Please wait {5 - last_time_pinged_minutes:.0f} more minutes.", ephemeral=True)
