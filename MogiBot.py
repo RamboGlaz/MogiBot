@@ -163,21 +163,21 @@ class MogiBot(commands.Bot):
     # Make sure to handle exceptions if you ever change this code because inactivity checks are insanely important
     @tasks.loop(seconds=45)
     async def tick(self):
-        try:
-            start = time.perf_counter()
-            for guild_id in self.guild_settings.keys():
-                last_update_time = self.last_ml_mllu_update_time.get(guild_id)
-                # Weird rate-limit bug after a reconnection (wtf???)
-                if last_update_time is not None and (datetime.now() - last_update_time).total_seconds() < 40:
-                    continue
 
+        start = time.perf_counter()
+        for guild_id in self.guild_settings.keys():
+            last_update_time = self.last_ml_mllu_update_time.get(guild_id)
+            # Weird rate-limit bug after a reconnection (wtf???)
+            if last_update_time is not None and (datetime.now() - last_update_time).total_seconds() < 40:
+                continue
+            try:
                 await self.process_ml_mllu_channels(guild_id)
-                self.last_ml_mllu_update_time[guild_id] = datetime.now()
-            end = time.perf_counter()
+            except Exception as e:
+                log.exception("Error processing ML/MLLU updates...", exc_info=e)
+            self.last_ml_mllu_update_time[guild_id] = datetime.now()
+        end = time.perf_counter()
 
-            log.info(f"Processed ML/MLLU channels for {len(self.guild_settings)} guilds in {end - start:.2f} seconds.")
-        except Exception as e:
-            log.exception("Error processing ML/MLLU updates...", exc_info=e)
+        log.info(f"Processed ML/MLLU channels for {len(self.guild_settings)} guilds in {end - start:.2f} seconds.")
 
         try:
             for _, queue in self.mogi_queues.items():
