@@ -51,6 +51,7 @@ class MogiStateAutomation(commands.Cog):
                         queue_player = next((p for p in queue.players if p.discord_id == member.id), None)
                         if queue_player:
                             queue.players.remove(queue_player)
+                            queue.save_to_file()
                             await queue_channel.send(f"{queue_player.name} has been removed from the queue because another mogi in {message.channel.mention} ({message.channel.name}) has filled.")
 
     @commands.Cog.listener("on_member_remove")
@@ -64,6 +65,7 @@ class MogiStateAutomation(commands.Cog):
                 queue_player = next((p for p in queue.players if p.discord_id == member.id), None)
                 if queue_player:
                     queue.players.remove(queue_player)
+                    queue.save_to_file()
                     await queue_channel.send(f"{queue_player.name} has been removed from the queue because they left the server.")
 
 
