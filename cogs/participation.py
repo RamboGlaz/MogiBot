@@ -45,6 +45,11 @@ class CanHostView(discord.ui.View):
             await interaction.response.send_message("Only the players of the main lineup can host.", ephemeral=True)
             return
 
+        blacklist_host_roles = self.channel_settings.configuration["blacklist"]["host"]
+        if len(blacklist_host_roles) > 0 and any(role.id in blacklist_host_roles for role in interaction.user.roles):
+            await interaction.response.send_message("You are not allowed to host this mogi. (You have a blacklisted role)", ephemeral=True)
+            return
+
         async with self.queue.mutex:
             if self.queue.host is not None:
                 await interaction.response.send_message("Someone else is already the host.", ephemeral=True)
